@@ -6,7 +6,7 @@ import sys
 from datetime import date
 
 from rtd.data import ROOT, load_own
-from rtd.forecasts import DowMean, FlatMean, Ideal, load_data
+from rtd.forecasts import AdaptiveDowMean, DowMean, FlatMean, Ideal, load_data
 from rtd.simulate import FORECASTS, draw_days, export_day, export_tables, run, write_jobs
 
 days_file = ROOT / "config" / "val_days.json"
@@ -16,14 +16,15 @@ days = [date.fromisoformat(d) for d in json.loads(days_file.read_text())]
 
 data, own = load_data(), load_own()
 export_tables(data)
-models = {"flat": FlatMean(data, int(sys.argv[1])), "dow": DowMean(data, int(sys.argv[2])), "ideal": Ideal(data), "exact": None}
+models = {"flat": FlatMean(data, int(sys.argv[1])), "dow": DowMean(data, int(sys.argv[2])), "adaptive": AdaptiveDowMean(data, 26, 200),
+          "ideal": Ideal(data), "exact": None}
 jobs = []
 for d in days:
     for name, m in models.items():
         out = FORECASTS / f"{d}_{name}"
         export_day(data, own, m, d, out)
         for policy in [name] + ([f"{name}_norepo"] if name in ("dow", "ideal") else []):
-            jobs.append({"key": f"{d}_{policy}", "dir": out, "policy": policy, "dow": d.weekday() + 1})
+            jobs.append({"key": f"{d}_{policy}", "dir": out.relative_to(ROOT), "policy": policy, "dow": d.weekday() + 1})
 out = ROOT / "data" / "runs_potential"
 if "--export" in sys.argv:          # on a cluster: export, run scripts/slurm_days.sh, then call again
     print(write_jobs(jobs, out))
