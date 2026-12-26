@@ -51,3 +51,42 @@ end
     ex = exact_forecast([(1435, 1, 2, 9.0), (1440, 2, 1, 9.0), (1441, 2, 1, 9.0)], 18)
     @test ex(144) == Dict((1, 2, 144) => 1.0, (2, 1, 1) => 2.0)
 end
+
+@testset "Choice of the car and of the riders" begin
+    reqs = draws(1)
+    sim(; kw...) = simulate_rolling_once(inst, rule, RollParams(; H = 2, kw...), V, 1; optimizer = hi, requests = reqs)
+    for mode in (:value, :select)
+        r = sim(dispatch = mode, midnight = day_value(inst, V))
+        @test r.demand == count(x -> x[1] >= 1440, reqs)      # same riders
+        @test mode === :select || r.refused == 0              # :value never refuses a rider a car could serve
+        @test r.served + r.refused <= r.demand
+        for t in 1:inst.T
+            @test r.slots.serving[t] + r.slots.repo[t] + r.slots.charging[t] + r.slots.waiting[t] ≈ inst.N
+        end
+    end
+    @test sim().refused == 0
+
+    # interpolation: middle of level 2 gives the value of level 2, the edge between 2 and 3 their mean
+    W = Dict((o, h, b) => 10.0b for o in inst.zones for h in 1:2 for b in 1:inst.L)
+    v(x) = car_value(inst, RollParams(H = 2), V, W, 1, inst.zones[1], 1, x * inst.dE)
+    @test v(1.5) ≈ 20 && v(2.0) ≈ 25 && v(0.0) ≈ 10 && v(Float64(inst.L)) ≈ 10inst.L
+
+    # the correction applies after slot 1 of tomorrow only
+    c = RollParams(midnight = 100.0); z = inst.zones[1]; T = inst.T
+    @test end_value(c, V, T, z, T, 1) == V[(z, T, 1)] && end_value(c, V, T, z, T + 1, 1) == V[(z, 1, 1)]
+    @test end_value(c, V, T, z, T + 2, 1) == V[(z, 2, 1)] - 100
+end
+
+@testset "Values of the cars have the right sign" begin
+    # one more car at a node, computed by solving the LP again, against the dual
+    taus, Dt = serve_tau(inst, rp), demand_by_slot(inst)
+    m, v = build_base_model(with_tau(inst, taus); optimizer = HiGHS.Optimizer, silent = true)
+    optimize!(m); full = objective_value(m); λ = shadow_price(m[:fleet])
+    @test day_value(inst, V) <= λ + 1e-6
+    for o in inst.zones, t in 2:inst.T-1, b in 1:inst.L       # waiting is free: a car never gains value by waiting
+        @test V[(o, t, b)] >= V[(o, t + 1, b)] - 1e-6
+    end
+    for o in inst.zones, b in 1:inst.L
+        @test V[(o, 1, b)] >= V[(o, 2, b)] - λ - 1e-6
+    end
+end

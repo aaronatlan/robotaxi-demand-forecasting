@@ -19,7 +19,7 @@ rule, rp = RuleParams(), RollParams()
     r = simulate_once(inst, rule, 1, nothing)
     println("threshold rule: ", r.profit)
     @test isapprox(r.profit, 130607; atol = 1)
-    V, _ = terminal_values(inst, rp; optimizer = grb)
+    V, _ = terminal_values(inst, rp; optimizer = grb, legacy = true)
     x = simulate_rolling_once(inst, rule, rp, V, 1; optimizer = grb)
     println("rolling horizon: ", x.profit, "  requests: ", x.demand, "  LP seconds: ", x.lp_time)
     @test x.demand == 8039

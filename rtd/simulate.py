@@ -15,11 +15,11 @@ TABLES = ROOT / "data" / "tables"
 FORECASTS = ROOT / "data" / "days"
 
 
-def draw_days(first: date, last: date, per_weekday: int) -> list[date]:
+def draw_days(first: date, last: date, per_weekday: int, exclude=()) -> list[date]:
     """Random ordinary days, as many for each weekday, at most one per calendar week."""
     rng = np.random.default_rng(SEED)
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
-    ok = [d for d in days if is_ordinary(d) and not any(is_dst_day(d + timedelta(days=k)) for k in (-1, 1))]
+    ok = [d for d in days if d not in exclude and is_ordinary(d) and not any(is_dst_day(d + timedelta(days=k)) for k in (-1, 1))]
     while True:
         out, weeks = [], set()
         for k in rng.permutation(np.repeat(np.arange(7), per_weekday)):

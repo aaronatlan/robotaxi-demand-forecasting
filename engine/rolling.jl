@@ -32,7 +32,17 @@ Base.@kwdef struct RollParams
     pickup_min::Float64 = 3.0        # pickup time added to served trips in the LP (min)
     reposition::Bool = true          # false: empty trips only toward a depot (isolates the effect of charging)
     seeds::Vector{Int} = [1, 2, 3, 4, 5]
+    midnight::Float64 = 0.0          # value of one car for one day, removed from V past midnight (see day_value)
+    dispatch::Symbol = :nearest      # :nearest, or :value (best car for the rider), or :select (may also refuse)
 end
+
+# The full-day LP counts the fleet in slot 1, so V jumps by the daily value of a car between slots 1 and 2.
+# A horizon that crosses midnight must remove it, or trips that end after midnight look too good.
+# V(o,1,b) >= V(o,2,b) - value, with equality wherever cars wait: the value is the largest jump.
+day_value(inst::Instance, V) = maximum(V[(o, 2, b)] - V[(o, 1, b)] for o in inst.zones for b in 1:inst.L)
+
+# End-of-horizon value at absolute slot `a` (1..T today, above T tomorrow)
+end_value(rp::RollParams, V, T, d, a, b) = V[(d, mod1(a, T), b)] - (a > T + 1 ? rp.midnight : 0.0)
 
 # Duration of served trips in slots, pickup time included
 function serve_tau(inst::Instance, rp::RollParams)
@@ -50,7 +60,11 @@ with_demand(inst::Instance, D) = Instance(inst.zones, inst.T, inst.L, inst.dt, i
 
 # Value of a car at each node (zone, slot, level): duals of the full-day LP solved with
 # pickup time. Also returns that LP (upper bound to compare against).
-function terminal_values(inst::Instance, rp::RollParams; optimizer)
+#
+# The value of one more car is -dual (Max problem). JuMP's shadow_price gives the effect of relaxing an equality,
+# which is |dual|: these values are only defined up to a constant and can change sign during the day, so the
+# absolute value reverses their order. legacy = true keeps it, to reproduce the numbers of the original project.
+function terminal_values(inst::Instance, rp::RollParams; optimizer, legacy = false)
     inst_s = with_tau(inst, serve_tau(inst, rp))
     m, v = build_base_model(inst_s; optimizer = optimizer, silent = true)
     # Barrier without crossover (as in run_base.jl with Gurobi): ~20 s instead of ~7 min; duals are still available
@@ -60,7 +74,7 @@ function terminal_values(inst::Instance, rp::RollParams; optimizer)
     end
     optimize!(m)
     full = summarize(inst_s, m, v)
-    V = Dict(nd => shadow_price(m[:flow][nd]) for nd in v.W_idx)
+    V = Dict(nd => legacy ? shadow_price(m[:flow][nd]) : -dual(m[:flow][nd]) for nd in v.W_idx)
     return V, full
 end
 
@@ -74,8 +88,9 @@ function demand_by_slot(inst::Instance)
 end
 
 # LP over slots t0 .. t0+H-1 from state `init`: (o, h, b) -> cars that become available in
-# zone o at the start of relative slot h, at level b. Returns the slot-1 decisions.
-function solve_horizon(inst::Instance, rp::RollParams, taus, V, Dt, t0::Int, init; optimizer, method = 2, threads = 1)
+# zone o at the start of relative slot h, at level b. Returns the slot-1 decisions, and with
+# duals = true the value of one more car at each (o, h, b).
+function solve_horizon(inst::Instance, rp::RollParams, taus, V, Dt, t0::Int, init; optimizer, method = 2, threads = 1, duals = false)
     (; zones, T, L, zk, D, f, dist, tau) = inst
     H = rp.H
     K = eachindex(zk)
@@ -110,8 +125,8 @@ function solve_horizon(inst::Instance, rp::RollParams, taus, V, Dt, t0::Int, ini
             add_to_expression!(inn[(d, h2, b)], 1 - π, x)
             π > 0 && add_to_expression!(inn[(d, h2, b - 1)], π, x)
         else
-            t2 = tabs(h2)
-            val = (1 - π) * V[(d, t2, b)] + (π > 0 ? π * V[(d, t2, b - 1)] : 0.0)
+            a = t0 + h2 - 1
+            val = (1 - π) * end_value(rp, V, T, d, a, b) + (π > 0 ? π * end_value(rp, V, T, d, a, b - 1) : 0.0)
             add_to_expression!(obj, val, x)
         end
     end
@@ -139,7 +154,7 @@ function solve_horizon(inst::Instance, rp::RollParams, taus, V, Dt, t0::Int, ini
         add_to_expression!(out[(o, h, b)], w[i])
         arrive!(w[i], o, h + 1, b, 0.0)
     end
-    @constraint(m, [nd in W_idx], out[nd] == inn[nd])
+    flow = @constraint(m, [nd in W_idx], out[nd] == inn[nd])
     sb = Dict{NTuple{3,Int},Vector{VariableRef}}()
     for (o, d, h, b) in S_idx
         push!(get!(sb, (o, d, h), VariableRef[]), s[(o, d, h, b)])
@@ -157,7 +172,16 @@ function solve_horizon(inst::Instance, rp::RollParams, taus, V, Dt, t0::Int, ini
     termination_status(m) == MOI.OPTIMAL || error("Horizon LP not solved at slot $t0: $(termination_status(m))")
     c1 = Dict((k, b) => value(c[(k, 1, b)]) for k in K for b in 1:L-1)
     r1 = Dict((o, d, b) => value(r[(o, d, 1, b)]) for (o, d, h, b) in R_idx if h == 1)
-    return c1, r1
+    return c1, r1, duals ? Dict(nd => -dual(flow[nd]) for nd in W_idx) : nothing
+end
+
+# Value of a car with charge `soc` that is free at relative slot h: dual of the horizon LP, or V beyond it.
+# Level b covers [b-1, b) levels of charge; values are interpolated between the middles of the levels.
+function car_value(inst, rp, V, values, t0, zone, h, soc)
+    at(b) = h <= rp.H ? values[(zone, h, b)] : end_value(rp, V, inst.T, zone, t0 + h - 1, b)
+    x = clamp(soc / inst.dE + 0.5, 1.0, Float64(inst.L))
+    b = min(floor(Int, x), inst.L - 1)
+    return (b + 1 - x) * at(b) + (x - b) * at(b + 1)
 end
 
 # Rounding: xs (fractional) cars requested for each action, at most `cap` cars available.
@@ -218,6 +242,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
 
     S = (; demand = zeros(T), served = zeros(T), energy = zeros(T),
            serving = zeros(T), repo = zeros(T), charging = zeros(T), waiting = zeros(T))
+    values = nothing; refused = 0
     revenue = 0.0; km_trip = 0.0; km_empty = 0.0; elec = 0.0
     measured(now) = now >= DAY
     lp_time = 0.0
@@ -256,7 +281,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                 inst_h = with_demand(inst, forecast(div(now, slot_min) + 1))
                 Dt_h = demand_by_slot(inst_h)
             end
-            c1, r1 = solve_horizon(inst_h, rp, taus, V, Dt_h, t, init; optimizer = optimizer)
+            c1, r1, values = solve_horizon(inst_h, rp, taus, V, Dt_h, t, init; optimizer = optimizer, duals = rp.dispatch !== :nearest)
             lp_time += time() - t_lp
             # Apply the first slot, group by group (zone, level), in whole cars
             groups = Dict{Tuple{Int,Int},Vector{Int}}()
@@ -308,22 +333,36 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                 elec += p[t] * add / eta
             end
         end
-        # 4. Riders of this minute: nearest idle car (same dispatch rule as the benchmark)
+        # 4. Riders of this minute: nearest idle car (same dispatch rule as the benchmark), or the car for which
+        #    the trip is worth most: fare - wear + value of the car after the trip - its value if it stays free
         while ri <= length(reqs) && reqs[ri][1] == now
             (_, o, d, fare) = reqs[ri]; ri += 1
             measured(now) && (S.demand[t] += 1)
-            best, best_eta = 0, Inf
+            best, best_eta, best_gain = 0, Inf, -Inf
             for (i, c) in enumerate(cars)
                 c.state === :idle || continue
                 eta_i = c.zone == o ? rule.same_zone_eta : tau_min[(c.zone, o)]
                 eta_i <= rule.max_eta || continue
                 approach = c.zone == o ? 0.0 : dist[(c.zone, o)]
                 c.soc - e * (approach + dist[(o, d)]) >= rule.min_soc_after * cap || continue
+                if rp.dispatch !== :nearest
+                    km = approach + dist[(o, d)]
+                    free = mod(now, slot_min) + round(Int, eta_i) + max(1, round(Int, tau_min[(o, d)]))
+                    u = mod(now, slot_min) / slot_min
+                    stay = (1 - u) * car_value(inst, rp, V, values, t, c.zone, 1, c.soc) + u * car_value(inst, rp, V, values, t, c.zone, 2, c.soc)
+                    gain = fare - ckm * km + car_value(inst, rp, V, values, t, d, cld(free, slot_min) + 1, c.soc - e * km) - stay
+                    gain > best_gain && ((best, best_eta, best_gain) = (i, eta_i, gain))
+                    continue
+                end
                 if eta_i < best_eta || (eta_i == best_eta && c.soc > cars[best].soc)
                     best, best_eta = i, eta_i
                 end
             end
             best == 0 && continue
+            if rp.dispatch === :select && best_gain < 0             # the car is worth more waiting
+                measured(now) && (refused += 1)
+                continue
+            end
             c = cars[best]
             approach = c.zone == o ? 0.0 : dist[(c.zone, o)]
             c.soc -= e * (approach + dist[(o, d)])
@@ -356,7 +395,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
     elec_adj = delta_kwh / eta * (sum(p) / T)
     return (; slots = S, revenue, wear, electricity = elec + elec_adj, elec_paid = elec, delta_kwh,
             profit = revenue - wear - elec - elec_adj,
-            served = sum(S.served), demand = sum(S.demand), empty_km = km_empty, lp_time)
+            served = sum(S.served), demand = sum(S.demand), empty_km = km_empty, lp_time, refused)
 end
 
 function simulate_rolling(inst::Instance, rule::RuleParams, rp::RollParams, V; optimizer, verbose = false)
