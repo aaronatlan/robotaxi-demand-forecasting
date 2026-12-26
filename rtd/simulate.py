@@ -1,6 +1,5 @@
 """Prepares the simulated days and runs them in parallel in Julia."""
 
-import json
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -72,6 +71,26 @@ def pending(jobs: list[dict], out: Path) -> list[dict]:
     return [j for j in jobs if not (out / f"{j['key']}.csv").exists()]
 
 
+def job_line(j: dict) -> str:
+    return f"{j['key']}\t{j['dir']}\t{j['policy']}\t{j['dow']}\n"
+
+
+def write_jobs(jobs: list[dict], out: Path) -> Path:
+    """List of the missing jobs, one per line, for scripts/slurm_days.sh on a cluster."""
+    out.mkdir(parents=True, exist_ok=True)
+    f = out.with_suffix(".jobs.txt")
+    f.write_text("".join(map(job_line, pending(jobs, out))))
+    return f
+
+
+def collect(jobs: list[dict], out: Path) -> pd.DataFrame:
+    """One row per job; refuses to go on when some are missing."""
+    missing = pending(jobs, out)
+    if missing:
+        raise RuntimeError(f"{len(missing)} unfinished simulations, first: {missing[0]['key']}")
+    return pd.concat([pd.read_csv(out / f"{j['key']}.csv") for j in jobs], ignore_index=True)
+
+
 def run(jobs: list[dict], out: Path, workers: int = 8) -> pd.DataFrame:
     """Runs the missing jobs and returns one row per job. Safe to stop and start again."""
     out.mkdir(parents=True, exist_ok=True)
@@ -80,10 +99,9 @@ def run(jobs: list[dict], out: Path, workers: int = 8) -> pd.DataFrame:
     procs = []
     for w in range(min(workers, len(todo))):
         f = logs / f"{out.name}_worker{w}.txt"
-        f.write_text("".join(f"{j['key']}\t{j['dir']}\t{j['policy']}\t{j['dow']}\n" for j in todo[w::workers]))
+        f.write_text("".join(map(job_line, todo[w::workers])))
         procs.append(subprocess.Popen(["julia", "--project", "scripts/run_worker.jl", str(f), str(out)],
                                       cwd=ROOT, stdout=open(f.with_suffix(".log"), "w"), stderr=subprocess.STDOUT))
-    codes = [p.wait() for p in procs]
-    if any(codes) or pending(jobs, out):
-        raise RuntimeError(f"unfinished simulations, see {logs}")
-    return pd.concat([pd.read_csv(out / f"{j['key']}.csv") for j in jobs], ignore_index=True)
+    if any([p.wait() for p in procs]):
+        raise RuntimeError(f"a worker failed, see {logs}")
+    return collect(jobs, out)

@@ -65,3 +65,13 @@ def test_export_layout(data, tmp_path):
     assert np.allclose(F[144 + 59], m.predict(day, 60))
     S = np.fromfile(tmp_path / "shares.bin", "float32").reshape(3, 24, 29, 29)
     assert np.allclose(S.sum(axis=3), 1)
+
+
+def test_collect_refuses_missing_simulations(tmp_path):
+    from rtd.simulate import collect, write_jobs
+    jobs = [{"key": k, "dir": "x", "policy": "dow", "dow": 1} for k in "ab"]
+    out = tmp_path / "runs"; out.mkdir()
+    (out / "a.csv").write_text("day,policy,profit\n1,dow,5\n")
+    assert write_jobs(jobs, out).read_text() == "b\tx\tdow\t1\n"
+    with pytest.raises(RuntimeError):
+        collect(jobs, out)
