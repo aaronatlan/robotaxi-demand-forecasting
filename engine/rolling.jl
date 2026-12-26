@@ -44,6 +44,10 @@ end
 with_tau(inst::Instance, tau) = Instance(inst.zones, inst.T, inst.L, inst.dt, inst.dE, inst.q, inst.eta, inst.e,
     inst.ckm, inst.N, inst.p, inst.zk, inst.M, inst.P, inst.D, inst.f, tau, inst.dist, inst.tau_min)
 
+# Same instance with another demand
+with_demand(inst::Instance, D) = Instance(inst.zones, inst.T, inst.L, inst.dt, inst.dE, inst.q, inst.eta, inst.e,
+    inst.ckm, inst.N, inst.p, inst.zk, inst.M, inst.P, D, inst.f, inst.tau, inst.dist, inst.tau_min)
+
 # Value of a car at each node (zone, slot, level): duals of the full-day LP solved with
 # pickup time. Also returns that LP (upper bound to compare against).
 function terminal_values(inst::Instance, rp::RollParams; optimizer)
@@ -171,7 +175,12 @@ function int_alloc(xs::Vector{Float64}, cap::Int)
     return y
 end
 
-function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams, V, seed::Int; optimizer, verbose = false)
+# requests: real riders [(minute, o, d, fare), ...] sorted by minute, day 1 = warm-up, day 2 = measured.
+#           nothing: Poisson draws around the mean demand, as in the original project.
+# forecast: function (absolute slot 1..2T) -> Dict (o,d,t) -> expected requests over the horizon,
+#           given to the LP instead of the mean demand. nothing: the mean demand.
+function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams, V, seed::Int; optimizer, verbose = false,
+                               requests = nothing, forecast = nothing)
     rng = MersenneTwister(seed)
     (; T, L, zones, zk, D, f, dist, tau_min, e, eta, ckm, p) = inst
     cap = inst.dE * inst.L
@@ -188,12 +197,17 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
 
     # Riders and initial cars: SAME draw as simulate_once in src/benchmarks.jl (same seed, same order)
     reqs = Tuple{Int,Int,Int,Float64}[]
-    for day in 0:1, ((o, d, t), λ) in D
-        for _ in 1:poisson(rng, λ)
-            push!(reqs, (day * DAY + (t - 1) * slot_min + rand(rng, 0:slot_min-1), o, d, f[(o, d, t)]))
+    if requests === nothing
+        for day in 0:1, ((o, d, t), λ) in D
+            for _ in 1:poisson(rng, λ)
+                push!(reqs, (day * DAY + (t - 1) * slot_min + rand(rng, 0:slot_min-1), o, d, f[(o, d, t)]))
+            end
         end
+        sort!(reqs; by = first)
+    else
+        append!(reqs, requests)
+        issorted(reqs; by = first) || error("requests must be sorted by minute")
     end
-    sort!(reqs; by = first)
     wz = Dict(z => 0.0 for z in zones)
     for ((o, _, _), λ) in D
         wz[o] += λ
@@ -237,7 +251,12 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                 init[key] = get(init, key, 0.0) + 1.0
             end
             t_lp = time()
-            c1, r1 = solve_horizon(inst, rp, taus, V, Dt, t, init; optimizer = optimizer)
+            inst_h, Dt_h = inst, Dt
+            if forecast !== nothing
+                inst_h = with_demand(inst, forecast(div(now, slot_min) + 1))
+                Dt_h = demand_by_slot(inst_h)
+            end
+            c1, r1 = solve_horizon(inst_h, rp, taus, V, Dt_h, t, init; optimizer = optimizer)
             lp_time += time() - t_lp
             # Apply the first slot, group by group (zone, level), in whole cars
             groups = Dict{Tuple{Int,Int},Vector{Int}}()
