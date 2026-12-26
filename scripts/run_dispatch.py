@@ -1,6 +1,7 @@
 """Profit with corrected car values, and with a better choice of the car and of the riders.
-Usage: python scripts/run_dispatch.py development|references|confirmation
+Usage: python scripts/run_dispatch.py development|learned|references|confirmation
   development   the 14 days of config/val_days.json, main policies
+  learned       same days, learned values
   references    same days, other baselines
   confirmation  14 other validation days (config/val_days_2.json)"""
 
@@ -22,6 +23,7 @@ if not second.exists():
     second.write_text(json.dumps([str(d) for d in draw_days(date(2026, 1, 2), date(2026, 4, 28), 2, first)], indent=1))
 step = sys.argv[1]
 policies = {"development": ["dow", "dow_value", "dow_select", "ideal", "gbdt", "exact"],
+            "learned": ["dow_learned", "dow_learnedselect", "dow_learned50", "dow_learnedselect50"],
             "references": ["flat", "adaptive", "dow_norepo", "ideal_norepo"],
             "confirmation": ["dow", "dow_value", "dow_select", "gbdt", "gbdt_select"]}.get(step, [])
 data, own = load_data(), load_own()
