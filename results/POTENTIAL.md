@@ -1,5 +1,8 @@
 # How much can a better demand forecast earn?
 
+> **Correction.** The profits below were computed with car values that had lost their sign on some weekdays. The runs
+> were done again for the main policies: the conclusions hold, see `DISPATCH.md`. Forecast errors are not affected.
+
 Before training any model, we measured the most a demand forecast could bring to the fleet.
 The answer is: very little. Knowing the true demand level of every zone adds 0.09% to the daily profit.
 

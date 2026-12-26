@@ -1,5 +1,8 @@
 # LightGBM demand model: validation results
 
+> **Correction.** The profits below were computed with car values that had lost their sign on some weekdays. The runs
+> were done again for the main policies: the conclusions hold, see `DISPATCH.md`. Forecast errors are not affected.
+
 The model predicts demand better than every baseline, and the fleet earns the same.
 These are validation numbers (January to April 2026). The settings were chosen on the same months, so they
 are slightly optimistic. The test period (May to October 2026) is still closed.
