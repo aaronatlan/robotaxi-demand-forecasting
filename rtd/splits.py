@@ -37,3 +37,16 @@ def months(first: str, last: str) -> list[str]:
         out.append(f"{y}-{m:02d}")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out
+
+
+# US federal holidays of the study period: they are not used to compute an ordinary weekday.
+HOLIDAYS = {date.fromisoformat(d) for d in (
+    "2024-10-14 2024-11-11 2024-11-28 2024-12-25 "
+    "2025-01-01 2025-01-20 2025-02-17 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2025-10-13 "
+    "2025-11-11 2025-11-27 2025-12-25 "
+    "2026-01-01 2026-01-19 2026-02-16 2026-05-25 2026-06-19 2026-07-03 2026-07-04 2026-09-07 2026-10-12"
+).split()}
+
+
+def is_ordinary(day: date) -> bool:
+    return day not in HOLIDAYS and not is_dst_day(day)
