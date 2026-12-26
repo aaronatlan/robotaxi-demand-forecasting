@@ -1,0 +1,66 @@
+zone,name,group,group_name,trip_ends_per_day
+4,"Alphabet City",18,"Gramercy +2",1936.8
+12,"Battery Park",3,"Financial District North +6",132.0
+13,"Battery Park City",3,"Financial District North +6",4523.8
+24,"Bloomingdale",19,"Morningside Heights +2",1190.0
+41,"Central Harlem",27,"Central Harlem",5250.5
+42,"Central Harlem North",22,"Central Harlem North",6376.9
+43,"Central Park",21,"Upper West Side North +1",1731.3
+45,"Chinatown",3,"Financial District North +6",1800.3
+48,"Clinton East",8,"Midtown North +1",7245.2
+50,"Clinton West",17,"Clinton West +1",4915.9
+68,"East Chelsea",2,"East Chelsea +2",9978.0
+74,"East Harlem North",25,"East Harlem North +1",5227.9
+75,"East Harlem South",26,"East Harlem South",5396.3
+79,"East Village",6,"East Village +2",8236.7
+87,"Financial District North",3,"Financial District North +6",5155.6
+88,"Financial District South",3,"Financial District North +6",2348.1
+90,"Flatiron",14,"Flatiron +1",5602.6
+100,"Garment District",2,"East Chelsea +2",4355.1
+107,"Gramercy",18,"Gramercy +2",5921.6
+113,"Greenwich Village North",14,"Flatiron +1",5252.0
+114,"Greenwich Village South",4,"TriBeCa/Civic Center +2",4915.8
+116,"Hamilton Heights",24,"Hamilton Heights +1",3390.1
+120,"Highbridge Park",29,"Inwood +3",85.3
+125,"Hudson Sq",4,"TriBeCa/Civic Center +2",3489.2
+127,"Inwood",29,"Inwood +3",2149.4
+128,"Inwood Hill Park",29,"Inwood +3",213.1
+137,"Kips Bay",20,"UN/Turtle Bay South +1",4006.4
+140,"Lenox Hill East",1,"Upper East Side South +3",4966.7
+141,"Lenox Hill West",1,"Upper East Side South +3",5228.8
+142,"Lincoln Square East",12,"Lincoln Square East +1",6154.1
+143,"Lincoln Square West",17,"Clinton West +1",4533.8
+144,"Little Italy/NoLiTa",15,"SoHo +1",5196.7
+148,"Lower East Side",6,"East Village +2",6286.9
+151,"Manhattan Valley",19,"Morningside Heights +2",2519.1
+152,"Manhattanville",24,"Hamilton Heights +1",2217.0
+153,"Marble Hill",29,"Inwood +3",282.0
+158,"Meatpacking/West Village West",10,"West Village +1",5806.5
+161,"Midtown Center",13,"Midtown Center",11293.3
+162,"Midtown East",7,"Murray Hill +1",7784.9
+163,"Midtown North",8,"Midtown North +1",7381.8
+164,"Midtown South",5,"Times Sq/Theatre District +1",8280.2
+166,"Morningside Heights",19,"Morningside Heights +2",4657.1
+170,"Murray Hill",7,"Murray Hill +1",8067.0
+186,"Penn Station/Madison Sq West",2,"East Chelsea +2",6254.3
+194,"Randalls Island",25,"East Harlem North +1",210.9
+209,"Seaport",3,"Financial District North +6",1721.3
+211,"SoHo",15,"SoHo +1",5307.3
+224,"Stuy Town/Peter Cooper Village",18,"Gramercy +2",1516.8
+229,"Sutton Place/Turtle Bay North",1,"Upper East Side South +3",4328.5
+230,"Times Sq/Theatre District",5,"Times Sq/Theatre District +1",9893.1
+231,"TriBeCa/Civic Center",4,"TriBeCa/Civic Center +2",10325.4
+232,"Two Bridges/Seward Park",6,"East Village +2",3070.8
+233,"UN/Turtle Bay South",20,"UN/Turtle Bay South +1",4353.1
+234,"Union Sq",16,"Union Sq",10287.6
+236,"Upper East Side North",9,"Upper East Side North +2",7204.4
+237,"Upper East Side South",1,"Upper East Side South +3",8705.1
+238,"Upper West Side North",21,"Upper West Side North +1",4725.8
+239,"Upper West Side South",12,"Lincoln Square East +1",5390.9
+243,"Washington Heights North",28,"Washington Heights North",3588.5
+244,"Washington Heights South",23,"Washington Heights South",5686.0
+246,"West Chelsea/Hudson Yards",11,"West Chelsea/Hudson Yards",12033.3
+249,"West Village",10,"West Village +1",7285.8
+261,"World Trade Center",3,"Financial District North +6",3180.4
+262,"Yorkville East",9,"Upper East Side North +2",2958.4
+263,"Yorkville West",9,"Upper East Side North +2",4262.6

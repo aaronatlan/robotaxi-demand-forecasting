@@ -1,0 +1,30 @@
+zone,name,tlc_zones,pickups_per_day
+1,Upper East Side South +3,Lenox Hill East | Lenox Hill West | Sutton Place/Turtle Bay North | Upper East Side South,11757.42857142857
+2,East Chelsea +2,East Chelsea | Garment District | Penn Station/Madison Sq West,9554.52380952381
+3,Financial District North +6,Battery Park | Battery Park City | Chinatown | Financial District North | Financial District South | Seaport | World Trade Center,9245.190476190477
+4,TriBeCa/Civic Center +2,Greenwich Village South | Hudson Sq | TriBeCa/Civic Center,9416.57142857143
+5,Times Sq/Theatre District +1,Midtown South | Times Sq/Theatre District,9178.0
+6,East Village +2,East Village | Lower East Side | Two Bridges/Seward Park,9066.238095238095
+7,Murray Hill +1,Midtown East | Murray Hill,7406.666666666667
+8,Midtown North +1,Clinton East | Midtown North,7521.190476190476
+9,Upper East Side North +2,Upper East Side North | Yorkville East | Yorkville West,7302.761904761905
+10,West Village +1,Meatpacking/West Village West | West Village,6507.761904761905
+11,West Chelsea/Hudson Yards,West Chelsea/Hudson Yards,5842.190476190476
+12,Lincoln Square East +1,Lincoln Square East | Upper West Side South,5809.380952380952
+13,Midtown Center,Midtown Center,5542.0952380952385
+14,Flatiron +1,Flatiron | Greenwich Village North,5534.761904761905
+15,SoHo +1,Little Italy/NoLiTa | SoHo,5319.857142857143
+16,Union Sq,Union Sq,5106.476190476191
+17,Clinton West +1,Clinton West | Lincoln Square West,5191.190476190476
+18,Gramercy +2,Alphabet City | Gramercy | Stuy Town/Peter Cooper Village,4893.428571428572
+19,Morningside Heights +2,Bloomingdale | Manhattan Valley | Morningside Heights,4091.6190476190477
+20,UN/Turtle Bay South +1,Kips Bay | UN/Turtle Bay South,4135.809523809524
+21,Upper West Side North +1,Central Park | Upper West Side North,3153.4285714285716
+22,Central Harlem North,Central Harlem North,3365.904761904762
+23,Washington Heights South,Washington Heights South,2814.6190476190477
+24,Hamilton Heights +1,Hamilton Heights | Manhattanville,2773.5238095238096
+25,East Harlem North +1,East Harlem North | Randalls Island,2701.095238095238
+26,East Harlem South,East Harlem South,2627.714285714286
+27,Central Harlem,Central Harlem,2791.904761904762
+28,Washington Heights North,Washington Heights North,1874.7619047619048
+29,Inwood +3,Highbridge Park | Inwood | Inwood Hill Park | Marble Hill,1360.142857142857
