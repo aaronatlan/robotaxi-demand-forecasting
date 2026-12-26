@@ -90,3 +90,20 @@ end
         @test V[(o, 1, b)] >= V[(o, 2, b)] - λ - 1e-6
     end
 end
+
+@testset "Learned values" begin
+    # recording must not change the simulation, and the income of all cars must add up
+    reqs = draws(1); rec = []
+    a = simulate_rolling_once(inst, rule, rp, V, 1; optimizer = hi, requests = reqs)
+    b = simulate_rolling_once(inst, rule, rp, V, 1; optimizer = hi, requests = reqs, record = rec)
+    @test a.profit == b.profit && a.served == b.served
+    @test !isempty(rec) && all(length(r) == length(VALUE_INPUTS) + 1 for r in rec)
+    @test income([(0, 10, 20.0), (30, 40, 10.0)], 5, 35) ≈ 15
+    # a tree: x1 <= 1 ? 5 : (x2 <= 0 ? 7 : 9)
+    tr = [Tree([1, 2], [1.0, 0.0], [-1, -2], [1, -3], [5.0, 7.0, 9.0]), Tree(Int[], Float64[], Int[], Int[], [1.0])]
+    @test predict(tr, (0.0, 0.0)) == 6 && predict(tr, (2.0, 0.0)) == 8 && predict(tr, (2.0, 1.0)) == 10
+    # constant value: every rider brings its fare, nobody is refused
+    c = simulate_rolling_once(inst, rule, RollParams(H = 2, dispatch = :select), V, 1; optimizer = hi, requests = reqs,
+                              model = [Tree(Int[], Float64[], Int[], Int[], [3.0])])
+    @test c.refused == 0 && c.demand == a.demand
+end

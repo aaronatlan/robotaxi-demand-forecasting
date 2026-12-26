@@ -14,3 +14,15 @@ these runs, serve once to confirm.
 **Decision**, on the confirmation days: go on with learned values if `dow_select` or `dow_value` earns at least 2% more
 than `dow`. If the 95% interval contains both 0 and 2%, add days before concluding. The share of refused riders is
 always reported next to the profit.
+
+## Second attempt: learned values
+
+The values of the LP failed (`DISPATCH.md`). They are replaced by values learned from what idle cars really earn over
+the next 3 hours, on 28 simulated days of 2025 with the current policy (`config/value_days.json`).
+
+- Policies: `dow_learned` (best car, no refusal) and `dow_learnedselect` (may refuse), each with weight 1 and 0.5.
+  The weight 0.5 is there because the model learns the average income of a car, while one more car in a zone also
+  takes riders from the others.
+- The best of the four on the 14 development days, and only that one, goes to the 14 confirmation days.
+- Same decision: at least 2% more than `dow` on the confirmation days. If none of the four beats `dow` on the
+  development days, stop there. This is the last attempt.

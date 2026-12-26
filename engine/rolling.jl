@@ -26,6 +26,7 @@
 #   res = simulate_rolling(inst, RuleParams(), rp, V; optimizer = ...)
 
 using JuMP, Random
+include("learned.jl")
 
 Base.@kwdef struct RollParams
     H::Int = 18                      # horizon length in slots (18 × 10 min = 3 h)
@@ -34,6 +35,7 @@ Base.@kwdef struct RollParams
     seeds::Vector{Int} = [1, 2, 3, 4, 5]
     midnight::Float64 = 0.0          # value of one car for one day, removed from V past midnight (see day_value)
     dispatch::Symbol = :nearest      # :nearest, or :value (best car for the rider), or :select (may also refuse)
+    theta::Float64 = 1.0             # weight of the learned values in the choice
 end
 
 # The full-day LP counts the fleet in slot 1, so V jumps by the daily value of a car between slots 1 and 2.
@@ -201,10 +203,12 @@ end
 
 # requests: real riders [(minute, o, d, fare), ...] sorted by minute, day 1 = warm-up, day 2 = measured.
 #           nothing: Poisson draws around the mean demand, as in the original project.
+# model:    learned values (load_trees) used by :value and :select instead of the duals of the LP.
+# record:   an empty vector, filled with (inputs of value_inputs..., income over the window) for idle cars.
 # forecast: function (absolute slot 1..2T) -> Dict (o,d,t) -> expected requests over the horizon,
 #           given to the LP instead of the mean demand. nothing: the mean demand.
 function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams, V, seed::Int; optimizer, verbose = false,
-                               requests = nothing, forecast = nothing)
+                               requests = nothing, forecast = nothing, model = nothing, record = nothing)
     rng = MersenneTwister(seed)
     (; T, L, zones, zk, D, f, dist, tau_min, e, eta, ckm, p) = inst
     cap = inst.dE * inst.L
@@ -243,6 +247,11 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
     S = (; demand = zeros(T), served = zeros(T), energy = zeros(T),
            serving = zeros(T), repo = zeros(T), charging = zeros(T), waiting = zeros(T))
     values = nothing; refused = 0
+    learned = model !== nothing || record !== nothing
+    vt = learned ? ValueTables(inst) : nothing
+    rates = nothing; nz = maximum(zones)
+    trips = [Tuple{Int,Int,Float64}[] for _ in cars]; seen = Tuple{Int,Int,NTuple{length(VALUE_INPUTS),Float64}}[]
+    pick = MersenneTwister(seed + 1000)
     revenue = 0.0; km_trip = 0.0; km_empty = 0.0; elec = 0.0
     measured(now) = now >= DAY
     lp_time = 0.0
@@ -281,7 +290,8 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                 inst_h = with_demand(inst, forecast(div(now, slot_min) + 1))
                 Dt_h = demand_by_slot(inst_h)
             end
-            c1, r1, values = solve_horizon(inst_h, rp, taus, V, Dt_h, t, init; optimizer = optimizer, duals = rp.dispatch !== :nearest)
+            c1, r1, values = solve_horizon(inst_h, rp, taus, V, Dt_h, t, init; optimizer = optimizer, duals = rp.dispatch !== :nearest && model === nothing)
+            learned && (rates = zone_rates(inst_h, inst_h.D, t, max(rp.H, 6)))
             lp_time += time() - t_lp
             # Apply the first slot, group by group (zone, level), in whole cars
             groups = Dict{Tuple{Int,Int},Vector{Int}}()
@@ -316,6 +326,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                             km = dist[(z, d)]
                             c.soc -= e * km
                             measured(now) && (km_empty += km)
+                            record === nothing || push!(trips[ids[hi+1]], (now, now + max(1, round(Int, tau_min[(z, d)])), -ckm * km))
                             c.state, c.dest = :repo, d
                             c.until = now + max(1, round(Int, tau_min[(z, d)]))
                         end
@@ -335,10 +346,19 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
         end
         # 4. Riders of this minute: nearest idle car (same dispatch rule as the benchmark), or the car for which
         #    the trip is worth most: fare - wear + value of the car after the trip - its value if it stays free
+        if record !== nothing && now >= 360
+            counts = car_counts(cars, nz, now)
+            for (i, c) in enumerate(cars)
+                c.state === :idle && rand(pick) < 0.1 || continue
+                w = rand(pick, 20:VALUE_WINDOW)
+                now + w <= 2DAY && push!(seen, (i, now, value_inputs(inst, vt, rates, counts, now, 0, c.zone, c.soc, w)))
+            end
+        end
         while ri <= length(reqs) && reqs[ri][1] == now
             (_, o, d, fare) = reqs[ri]; ri += 1
             measured(now) && (S.demand[t] += 1)
             best, best_eta, best_gain = 0, Inf, -Inf
+            counts = model === nothing ? nothing : car_counts(cars, nz, now)
             for (i, c) in enumerate(cars)
                 c.state === :idle || continue
                 eta_i = c.zone == o ? rule.same_zone_eta : tau_min[(c.zone, o)]
@@ -347,6 +367,15 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
                 c.soc - e * (approach + dist[(o, d)]) >= rule.min_soc_after * cap || continue
                 if rp.dispatch !== :nearest
                     km = approach + dist[(o, d)]
+                    if model !== nothing
+                        busy = round(Int, eta_i) + max(1, round(Int, tau_min[(o, d)]))
+                        left = VALUE_WINDOW - busy
+                        after = left <= 0 ? 0.0 : predict(model, value_inputs(inst, vt, rates, counts, now, busy, d, c.soc - e * km, left))
+                        stay = predict(model, value_inputs(inst, vt, rates, counts, now, 0, c.zone, c.soc, VALUE_WINDOW))
+                        gain = fare - ckm * km + rp.theta * (after - stay)
+                        gain > best_gain && ((best, best_eta, best_gain) = (i, eta_i, gain))
+                        continue
+                    end
                     free = mod(now, slot_min) + round(Int, eta_i) + max(1, round(Int, tau_min[(o, d)]))
                     u = mod(now, slot_min) / slot_min
                     stay = (1 - u) * car_value(inst, rp, V, values, t, c.zone, 1, c.soc) + u * car_value(inst, rp, V, values, t, c.zone, 2, c.soc)
@@ -368,6 +397,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
             c.soc -= e * (approach + dist[(o, d)])
             c.state, c.dest = :serving, d
             c.until = now + round(Int, best_eta) + max(1, round(Int, tau_min[(o, d)]))
+            record === nothing || push!(trips[best], (now, c.until, fare - ckm * (approach + dist[(o, d)])))
             if measured(now)
                 S.served[t] += 1
                 revenue += fare
@@ -388,6 +418,7 @@ function simulate_rolling_once(inst::Instance, rule::RuleParams, rp::RollParams,
             println("  seed $seed: $(div(now, 60)) h simulated out of 48, LP $(round(lp_time, digits=1)) s"); flush(stdout)
         end
     end
+    record === nothing || append!(record, [(x..., income(trips[i], a, a + Int(x[1]))) for (i, a, x) in seen])
     wear = ckm * (km_trip + km_empty)
     # Energy balance (same rule as src/benchmarks.jl): energy missing from the batteries at the end of the
     # measured day is billed at the average price, extra energy is refunded.
