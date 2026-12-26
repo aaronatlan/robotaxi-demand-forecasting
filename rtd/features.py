@@ -43,8 +43,11 @@ def log_ratio(seen, usual, k):
 
 
 class Features:
-    def __init__(self, data: Data, context: Context):
-        self.data, self.ctx, self.base = data, context, Base(data)
+    """start: where the model starts from, "dow" (weekday average) or "adaptive" (the same, scaled by the
+    operator's last 3 hours). Trees cannot go below the levels seen in training, a scaled start can."""
+
+    def __init__(self, data: Data, context: Context, start: str = "dow"):
+        self.data, self.ctx, self.base, self.start = data, context, Base(data), start
         own = data.own.reshape(-1, ZONES)
         self.cum = np.concatenate([np.zeros((1, ZONES), dtype="int64"), own.cumsum(axis=0)])
 
@@ -53,7 +56,7 @@ class Features:
         return self.cum[b] - self.cum[a]
 
     def build(self, day: date, slots: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Features [slots, horizon, zone, feature] and market base rate [slots, horizon, zone]."""
+        """Features [slots, horizon, zone, feature] and market starting rate [slots, horizon, zone]."""
         i, slots, c = self.data.index[day], np.asarray(slots), self.ctx
         now = i * SLOTS + slots - 1                               # first slot not observed yet
         ahead = (slots - 1)[:, None] + np.arange(H)               # target slot, from 0 on `day`
@@ -104,4 +107,5 @@ class Features:
         x["zone_same_time_day"] = log_ratio(self.seen(t - SLOTS - 6, t - SLOTS + 7), near, 10)
         x["zone_same_time_weeks"] = log_ratio(sum(self.seen(t - k * WEEK - 6, t - k * WEEK + 7) for k in range(1, 5)),
                                               4 * near, 10)
-        return np.stack([x[n] for n in NAMES], axis=-1).astype("float32"), np.maximum(rate / SHARE, .05)
+        return np.stack([x[n] for n in NAMES], axis=-1).astype("float32"), \
+            np.maximum(rate / SHARE, .05) * (np.exp(x["city_3h"]) if self.start == "adaptive" else 1)

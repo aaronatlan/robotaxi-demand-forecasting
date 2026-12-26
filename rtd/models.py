@@ -1,7 +1,7 @@
 """Gradient boosting on top of the weekday average.
 
-The target is the whole market's trips, less noisy than the operator's 5%. The weekday average is the
-starting point (init_score), so the trees only learn how the day differs from it.
+The target is the whole market's trips, less noisy than the operator's 5%. The weekday average,
+scaled or not by the last 3 hours, is the starting point (init_score): the trees only learn the difference.
 """
 
 from datetime import date, timedelta
@@ -54,9 +54,9 @@ def predict_total(booster: lgb.Booster, X, base) -> np.ndarray:
 
 
 class GBDTForecaster(Forecaster):
-    def __init__(self, data: Data, context: Context, booster: lgb.Booster):
+    def __init__(self, data: Data, context: Context, booster: lgb.Booster, start: str = "dow"):
         super().__init__(data)
-        self.features, self.booster = Features(data, context), booster
+        self.features, self.booster = Features(data, context, start), booster
 
     def predict(self, day, slot):
         X, base = self.features.build(day, [slot])

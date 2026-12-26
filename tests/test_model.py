@@ -30,10 +30,11 @@ def fitted(data, ctx):
     return r, lgb.train(p, dataset(*r[:3], columns()), 60)
 
 
+@pytest.mark.parametrize("start", ["dow", "adaptive"])
 @pytest.mark.parametrize("slot", [1, 60, 141])
-def test_future_does_not_change_model(slot, data, ctx, fitted):
-    a = GBDTForecaster(data, ctx, fitted[1]).predict(D, slot)
-    b = GBDTForecaster(corrupt_future(data, D, slot), ctx, fitted[1]).predict(D, slot)
+def test_future_does_not_change_model(slot, start, data, ctx, fitted):
+    a = GBDTForecaster(data, ctx, fitted[1], start).predict(D, slot)
+    b = GBDTForecaster(corrupt_future(data, D, slot), ctx, fitted[1], start).predict(D, slot)
     assert a.shape == (18, 29) and a.min() > 0
     assert np.array_equal(a, b)
 
