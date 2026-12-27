@@ -25,7 +25,7 @@ step = sys.argv[1]
 policies = {"development": ["dow", "dow_value", "dow_select", "ideal", "gbdt", "exact"],
             "learned": ["dow_learned", "dow_learnedselect", "dow_learned50", "dow_learnedselect50"],
             "references": ["flat", "adaptive", "dow_norepo", "ideal_norepo"],
-            "confirmation": ["dow", "dow_value", "dow_select", "gbdt", "gbdt_select"]}.get(step, [])
+            "confirmation": ["dow", "dow_learnedselect50"]}.get(step, [])
 data, own = load_data(), load_own()
 c = json.loads((ROOT / "config" / "gbdt.json").read_text())
 models = {"flat": FlatMean(data, 13), "dow": DowMean(data, 13), "adaptive": AdaptiveDowMean(data, 26, 200), "ideal": Ideal(data),
