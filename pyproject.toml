@@ -3,10 +3,11 @@ name = "rtd"
 version = "0.1.0"
 description = "Demand forecasting for robotaxi fleet control"
 requires-python = ">=3.11"
-dependencies = ["numpy", "pandas", "pyarrow", "scikit-learn", "lightgbm"]
+dependencies = ["numpy", "pandas", "pyarrow", "scipy", "scikit-learn", "lightgbm"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+figures = ["matplotlib"]
 
 [build-system]
 requires = ["setuptools"]
