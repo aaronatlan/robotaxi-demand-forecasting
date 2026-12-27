@@ -5,20 +5,10 @@ from datetime import date
 import numpy as np
 import pytest
 
-from rtd.forecasts import ALL_FORECASTERS, Data, Ideal, dest_shares
+from rtd.forecasts import ALL_FORECASTERS, DowMean, Ideal, dest_shares
+from rtd.frozen import corrupt_future, leaks
 
 D = date(2025, 7, 18)      # a Friday
-
-
-def corrupt_future(data, day, slot):
-    i = data.index[day]
-    total, own, od = data.total.copy(), data.own.copy(), data.od.copy()
-    total[i - 59:] = total[i - 59:] * 3 + 7            # published totals stop 60 days before
-    own[i, slot - 1:] = own[i, slot - 1:] * 3 + 7      # own requests stop before the current slot
-    own[i + 1:] = own[i + 1:] * 3 + 7
-    late = (od.day.dt.date > data.days[i - 60]).to_numpy()
-    od.loc[late, "n"] = od.loc[late, "n"] * od.loc[late, "destination"] + 5
-    return Data(data.days, total, own, od)
 
 
 @pytest.mark.parametrize("make", ALL_FORECASTERS)
@@ -38,3 +28,8 @@ def test_corruption_is_detected(data):
 def test_destination_shares_ignore_the_future(data):
     a = dest_shares(data, D, D)
     assert np.array_equal(a, dest_shares(corrupt_future(data, D, 1), D, D))
+
+
+def test_leak_check_catches_a_leak(data):
+    assert leaks(data, lambda d: DowMean(d, 4), [D]) == []
+    assert len(leaks(data, Ideal, [D])) == 3

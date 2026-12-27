@@ -12,7 +12,8 @@ from rtd.evaluate import poisson_deviance
 from rtd.features import NAMES, Features
 from rtd.forecasts import DowMean
 from rtd.models import GBDTForecaster, columns, dataset, predict_total, rows
-from test_no_future import D, corrupt_future
+from rtd.frozen import corrupt_future
+from test_no_future import D
 
 
 @pytest.fixture(scope="module")
