@@ -27,3 +27,27 @@ the same share of the requests (within 5 points). The rule follows the LP; the v
 LP moves fractions of cars towards a known average demand, so it believes a waiting car will soon find a better
 trip. In these states it values 10 minutes of waiting at about $10 per car, that is $60 an hour, while a car really
 earns about $39 an hour. It therefore refuses trips it should take.
+
+## Learned values: better than the LP, no gain over the nearest car
+
+A LightGBM regression predicts what an idle car really earns over the next 1 to 180 minutes, from 28 simulated days
+of 2025 (314,045 observations). On 7 held-out days its predictions are calibrated within about 5% for most cars, and it
+explains 19% of the variance left by the time of day and the window (`value_model.csv`).
+
+Development days, against `dow`:
+
+| Policy | $ per day | % | 95% interval | Refused |
+|:--|--:|--:|:--|--:|
+| best car, weight 1 | -1,407 | -1.04 | [-1.29, -0.79] | 0 |
+| best car, weight 0.5 | -1,505 | -1.11 | [-1.41, -0.81] | 0 |
+| best car, may refuse, weight 1 | -9,498 | -7.01 | [-8.39, -5.63] | 27% |
+| best car, may refuse, weight 0.5 | +407 | +0.30 | [-0.27, +0.87] | 6% |
+
+The last one, and only that one, was run on the 14 confirmation days:
+
+| | $ per day | % | 95% interval | Better days |
+|:--|--:|--:|:--|--:|
+| best car, may refuse, weight 0.5 - dow | +15 | +0.01 | [-0.54, +0.56] | 7 of 14 |
+
+The gain seen on the development days did not hold, and the 2% rule is not met. We stop here, as written before the runs.
+Picking another car than the nearest one adds empty driving; refusing 6% of the riders brings nothing in return.
