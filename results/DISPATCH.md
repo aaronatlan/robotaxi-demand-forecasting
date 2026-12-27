@@ -3,13 +3,20 @@
 14 development days (`val_days.json`), rules in `DISPATCH_RULES.md`. Paired differences, 95% intervals, in % of the
 mean profit of `dow` ($135,444 a day).
 
-## The corrected car values do not change the earlier conclusions
+## The corrected car values do not change the main conclusions
+
+Two small differences that looked clear before are not any more: dow - flat, and LightGBM - scaled average.
 
 | Comparison | $ per day | % | 95% interval |
 |:--|--:|--:|:--|
 | ideal - dow | +99 | +0.07 | [-0.51, +0.66] |
 | LightGBM - dow | -87 | -0.06 | [-0.43, +0.30] |
 | exact - dow | +3,118 | +2.30 | [+1.73, +2.87] |
+| dow - flat | +861 | +0.64 | [-0.05, +1.32] |
+| scaled average - dow | -196 | -0.14 | [-0.47, +0.18] |
+| LightGBM - scaled average | +109 | +0.08 | [-0.11, +0.27] |
+| dow - dow without repositioning | +8,105 | +5.98 | [+4.95, +7.02] |
+| ideal - dow, both without repositioning | -461 | -0.34 | [-1.20, +0.52] |
 | dow, corrected - before | -49 | -0.04 | [-0.23, +0.16] |
 
 ## Using the values of the LP to assign cars loses money
